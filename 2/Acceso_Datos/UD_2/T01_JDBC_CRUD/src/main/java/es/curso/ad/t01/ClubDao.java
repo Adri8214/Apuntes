@@ -67,40 +67,32 @@ public class ClubDao {
         }
     }
 
-    public List<Club> listarPorCiudad(String ciudad) throws SQLException {
+    public boolean aumentarPresupuesto(int id, BigDecimal cantidad) throws SQLException {
+        if (cantidad.signum() <= 0) {
+            throw new IllegalArgumentException("La cantidad debe de ser positiva");
+        }
+        String sql = "Update club set presupuesto = presupuesto + ? where id = ?";
+        try (Connection conexion = Conexion.abrir();
+            PreparedStatement sentencia = conexion.prepareStatement(sql)) {
+            sentencia.setBigDecimal(1, cantidad);
+            sentencia.setInt(2, id);
+            return  sentencia.executeUpdate() == 1;
+        } 
+    }
+
+        public List<Club> listarPorCiudad(String ciudad) throws SQLException {
         String sql = "Select id, nombre, ciudad, presupuesto from club where ciudad = ? order by nombre";
         List<Club> clubes = new ArrayList<>();
         try (Connection conexion = Conexion.abrir();
                 PreparedStatement sentencia = conexion.prepareStatement(sql)) {
-            sentencia.setString(1, ciudad);
-            try (ResultSet filas = sentencia.executeQuery()) {
-
+            sentencia.setString(1, ciudad);                          
+            try (ResultSet filas = sentencia.executeQuery()) {        
                 while (filas.next()) {
                     clubes.add(leerClub(filas));
                 }
-            }
+            }                                                         
         }
         return clubes;
-    }
-
-    public int insertarJugador(String nombre, int dorsal, int clubId) throws SQLException {
-        String sql = "Insert into jugador (nombre, dorsal, club_id) values (?,?,?)";
-        try (Connection conexion = Conexion.abrir();
-                PreparedStatement sentencia = conexion.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
-            sentencia.setString(1, nombre);
-            sentencia.setInt(2, dorsal);
-            sentencia.setInt(3, clubId);
-
-            sentencia.executeUpdate();
-
-            try (ResultSet filas = sentencia.getGeneratedKeys()) {
-    
-                if (filas.next()) {
-                    return filas.getInt(1);
-                }
-            }
-            throw new SQLException("No se ha generado ningún id");
-        }
     }
 
     public boolean borrar(int id) throws SQLException {
@@ -112,11 +104,41 @@ public class ClubDao {
         }
     }
 
+    public boolean borrarClub(int id) throws SQLException {
+        String sql = "Delete from club where id = ? and not exists(select 1 from jugador where club_id = ?) and not exists(select 1 from movimiento where club_origen_id = ? or club_destino_id = ?)";
+        try (Connection conexion = Conexion.abrir();
+                PreparedStatement sentencia = conexion.prepareStatement(sql)) {
+            sentencia.setInt(1, id);
+            sentencia.setInt(2, id);
+            sentencia.setInt(3, id);
+            sentencia.setInt(4, id);
+            return sentencia.executeUpdate() == 1;
+        } 
+    }
+
     private Club leerClub(ResultSet filas) throws SQLException {
         return new Club(
                 filas.getInt("id"),
                 filas.getString("nombre"),
                 filas.getString("ciudad"),
                 filas.getBigDecimal("presupuesto"));
+    }
+
+    public List <ResumenClub> resumenPorClub() throws SQLException {
+        String sql = "select c.id, c.nombre, count(j.id) as total " + 
+                    "from club c left join jugador j on j.club_id = c.id " + 
+                    "group by c.id, c.nombre " + "order by c.nombre";
+        List<ResumenClub> resumen = new ArrayList<>();
+        try(Connection conexion = Conexion.abrir();
+        PreparedStatement sentencia = conexion.prepareStatement(sql);
+    ResultSet filas = sentencia.executeQuery()) {
+        while (filas.next()) {
+            resumen.add(new ResumenClub(
+        filas.getInt("id"),
+        filas.getString("nombre"),
+        filas.getLong("total")));
+        }
+    }
+    return resumen;
     }
 }
